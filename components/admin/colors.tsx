@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useRef, useCallback } from 'react';
 import { X, Search, Plus, Loader2, Palette } from 'lucide-react';
 import { ColorItem, createColor } from '@/lib/settingsStore';
 
@@ -11,32 +11,93 @@ interface ColorsModalProps {
   onColorCreated: (newColor: ColorItem) => void;
 }
 
-const STANDARD_COLOR_PALETTE = [
-  { name: 'Black', code: '#000000' },
-  { name: 'White', code: '#FFFFFF' },
-  { name: 'Navy Blue', code: '#0A192F' },
-  { name: 'Royal Blue', code: '#2563EB' },
-  { name: 'Sky Blue', code: '#38BDF8' },
-  { name: 'Teal', code: '#0D9488' },
-  { name: 'Dark Green', code: '#14532D' },
-  { name: 'Olive Green', code: '#4D7C0F' },
-  { name: 'Sage Green', code: '#84A98C' },
-  { name: 'Khaki', code: '#C2B280' },
-  { name: 'Beige', code: '#F5F5DC' },
-  { name: 'Camel Tan', code: '#C19A6B' },
-  { name: 'Brown', code: '#78350F' },
-  { name: 'Maroon', code: '#881337' },
-  { name: 'Crimson Red', code: '#DC2626' },
-  { name: 'Orange', code: '#EA580C' },
-  { name: 'Mustard Yellow', code: '#D97706' },
-  { name: 'Peach', code: '#FDBA74' },
-  { name: 'Pink', code: '#EC4899' },
-  { name: 'Lavender', code: '#C084FC' },
-  { name: 'Purple', code: '#7E22CE' },
-  { name: 'Charcoal Grey', code: '#334155' },
-  { name: 'Heather Grey', code: '#64748B' },
-  { name: 'Light Grey', code: '#CBD5E1' },
-];
+interface HSVColor {
+  h: number; // 0 - 360
+  s: number; // 0 - 100
+  v: number; // 0 - 100
+}
+
+function hsvToHex(h: number, s: number, v: number): string {
+  const sNorm = Math.max(0, Math.min(100, s)) / 100;
+  const vNorm = Math.max(0, Math.min(100, v)) / 100;
+  const hNorm = ((h % 360) + 360) % 360;
+
+  const c = vNorm * sNorm;
+  const x = c * (1 - Math.abs(((hNorm / 60) % 2) - 1));
+  const m = vNorm - c;
+
+  let rPrime = 0;
+  let gPrime = 0;
+  let bPrime = 0;
+
+  if (hNorm >= 0 && hNorm < 60) {
+    rPrime = c;
+    gPrime = x;
+    bPrime = 0;
+  } else if (hNorm >= 60 && hNorm < 120) {
+    rPrime = x;
+    gPrime = c;
+    bPrime = 0;
+  } else if (hNorm >= 120 && hNorm < 180) {
+    rPrime = 0;
+    gPrime = c;
+    bPrime = x;
+  } else if (hNorm >= 180 && hNorm < 240) {
+    rPrime = 0;
+    gPrime = x;
+    bPrime = c;
+  } else if (hNorm >= 240 && hNorm < 300) {
+    rPrime = x;
+    gPrime = 0;
+    bPrime = c;
+  } else {
+    rPrime = c;
+    gPrime = 0;
+    bPrime = x;
+  }
+
+  const toHex = (n: number) =>
+    Math.round((n + m) * 255)
+      .toString(16)
+      .padStart(2, '0')
+      .toUpperCase();
+
+  return `#${toHex(rPrime)}${toHex(gPrime)}${toHex(bPrime)}`;
+}
+
+function hexToHsv(hex: string): HSVColor | null {
+  const cleaned = hex.trim().replace(/^#/, '');
+  if (!/^[0-9A-Fa-f]{6}$/.test(cleaned)) return null;
+
+  const r = parseInt(cleaned.slice(0, 2), 16) / 255;
+  const g = parseInt(cleaned.slice(2, 4), 16) / 255;
+  const b = parseInt(cleaned.slice(4, 6), 16) / 255;
+
+  const max = Math.max(r, g, b);
+  const min = Math.min(r, g, b);
+  const delta = max - min;
+
+  let h = 0;
+  if (delta !== 0) {
+    if (max === r) {
+      h = 60 * (((g - b) / delta) % 6);
+    } else if (max === g) {
+      h = 60 * ((b - r) / delta + 2);
+    } else {
+      h = 60 * ((r - g) / delta + 4);
+    }
+  }
+  if (h < 0) h += 360;
+
+  const s = max === 0 ? 0 : (delta / max) * 100;
+  const v = max * 100;
+
+  return {
+    h: Math.round(h),
+    s: Math.round(s),
+    v: Math.round(v),
+  };
+}
 
 export default function ColorsModal({
   isOpen,
@@ -46,10 +107,15 @@ export default function ColorsModal({
 }: ColorsModalProps) {
   const [searchQuery, setSearchQuery] = useState('');
   const [name, setName] = useState('');
-  const [code, setCode] = useState('#000000');
+  const [hsv, setHsv] = useState<HSVColor>({ h: 215, s: 80, v: 90 });
+  const [code, setCode] = useState(() => hsvToHex(215, 80, 90));
   const [loading, setLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
-  const nameInputRef = React.useRef<HTMLInputElement | null>(null);
+
+  const boardRef = useRef<HTMLDivElement | null>(null);
+  const hueRef = useRef<HTMLDivElement | null>(null);
+  const isDraggingBoardRef = useRef(false);
+  const isDraggingHueRef = useRef(false);
 
   // Filtered colors by name or color code
   const filteredColors = useMemo(() => {
@@ -62,16 +128,55 @@ export default function ColorsModal({
     );
   }, [colors, searchQuery]);
 
+  const updateBoardPosition = useCallback(
+    (clientX: number, clientY: number) => {
+      const el = boardRef.current;
+      if (!el) return;
+      const rect = el.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0) return;
+
+      const xRatio = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
+      const yRatio = Math.max(0, Math.min(1, (clientY - rect.top) / rect.height));
+
+      const nextS = Math.round(xRatio * 100);
+      const nextV = Math.round((1 - yRatio) * 100);
+
+      setHsv((prev) => {
+        const updated = { ...prev, s: nextS, v: nextV };
+        setCode(hsvToHex(updated.h, updated.s, updated.v));
+        return updated;
+      });
+      setErrorMessage('');
+    },
+    []
+  );
+
+  const updateHuePosition = useCallback((clientX: number) => {
+    const el = hueRef.current;
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    if (rect.width <= 0) return;
+
+    const xRatio = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
+    const nextH = Math.round(xRatio * 360);
+
+    setHsv((prev) => {
+      const updated = { ...prev, h: nextH };
+      setCode(hsvToHex(updated.h, updated.s, updated.v));
+      return updated;
+    });
+    setErrorMessage('');
+  }, []);
+
   if (!isOpen) return null;
 
-  const handleSelectPaletteColor = (paletteColor: { name: string; code: string }) => {
-    setCode(paletteColor.code.toUpperCase());
-    setName(paletteColor.name);
-    setErrorMessage('');
-    // Automatically focus the name input so the user can verify/edit the color name
-    setTimeout(() => {
-      nameInputRef.current?.focus();
-    }, 50);
+  const handleManualHexChange = (val: string) => {
+    const upper = val.toUpperCase();
+    setCode(upper);
+    const parsed = hexToHsv(upper);
+    if (parsed) {
+      setHsv(parsed);
+    }
   };
 
   const handleCreate = async (e: React.FormEvent) => {
@@ -103,7 +208,9 @@ export default function ColorsModal({
       if (data) {
         onColorCreated(data);
         setName('');
-        setCode('#000000');
+        const defaultHsv = { h: 215, s: 80, v: 90 };
+        setHsv(defaultHsv);
+        setCode(hsvToHex(defaultHsv.h, defaultHsv.s, defaultHsv.v));
       }
     } catch {
       setErrorMessage('An unexpected error occurred.');
@@ -111,6 +218,11 @@ export default function ColorsModal({
       setLoading(false);
     }
   };
+
+  const previewColor =
+    code.startsWith('#') && (code.length === 7 || code.length === 4)
+      ? code
+      : hsvToHex(hsv.h, hsv.s, hsv.v);
 
   return (
     <div className="ui-dialog-backdrop p-4" role="dialog" aria-modal="true">
@@ -123,7 +235,7 @@ export default function ColorsModal({
             </div>
             <div>
               <h2 className="typo-section-title text-base sm:text-lg font-bold text-black">
-                Color Palette Settings
+                Color Picker &amp; Settings
               </h2>
               <p className="typo-caption text-xs text-zinc-500">
                 Total Colors: {colors.length}
@@ -155,7 +267,7 @@ export default function ColorsModal({
             />
           </div>
 
-          {/* Add Color Form (Standard Palette, name, color code, and Create button) */}
+          {/* Add Color Form (Interactive Color Board, manual Name, auto-selected Hex, Create button) */}
           <form
             onSubmit={handleCreate}
             className="p-4 bg-zinc-50 border border-zinc-200 rounded-lg space-y-3.5"
@@ -163,6 +275,9 @@ export default function ColorsModal({
             <div className="flex items-center justify-between">
               <span className="text-xs font-semibold uppercase tracking-wider text-zinc-700">
                 Add New Color
+              </span>
+              <span className="text-[11px] text-zinc-500">
+                Tap on the color board to pick a color &amp; auto-select Hex code
               </span>
             </div>
 
@@ -172,78 +287,140 @@ export default function ColorsModal({
               </div>
             )}
 
-            {/* Standard Color Palette Box */}
-            <div className="space-y-1.5">
-              <div className="flex items-center justify-between">
-                <label className="block text-xs font-semibold text-zinc-700">
-                  Standard Color Palette
-                </label>
-                <span className="text-[11px] text-zinc-500">
-                  Tap any color to select it &amp; its Hex code
-                </span>
+            {/* Color Board (2D Color Picker + Hue Spectrum Slider) */}
+            <div className="space-y-2.5 bg-white p-3 rounded-lg border border-zinc-200">
+              {/* 2D Saturation / Brightness Board */}
+              <div
+                ref={boardRef}
+                onPointerDown={(e) => {
+                  e.currentTarget.setPointerCapture(e.pointerId);
+                  isDraggingBoardRef.current = true;
+                  updateBoardPosition(e.clientX, e.clientY);
+                }}
+                onPointerMove={(e) => {
+                  if (isDraggingBoardRef.current) {
+                    updateBoardPosition(e.clientX, e.clientY);
+                  }
+                }}
+                onPointerUp={(e) => {
+                  isDraggingBoardRef.current = false;
+                  if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+                    e.currentTarget.releasePointerCapture(e.pointerId);
+                  }
+                }}
+                onPointerCancel={() => {
+                  isDraggingBoardRef.current = false;
+                }}
+                className="relative w-full h-40 sm:h-44 rounded-lg border border-zinc-300 cursor-crosshair select-none touch-none overflow-hidden"
+                style={{
+                  backgroundColor: `hsl(${hsv.h}, 100%, 50%)`,
+                }}
+                aria-label="Color board picker"
+              >
+                {/* White to transparent horizontal saturation gradient */}
+                <div
+                  className="absolute inset-0 pointer-events-none"
+                  style={{
+                    background: 'linear-gradient(to right, #ffffff, rgba(255,255,255,0))',
+                  }}
+                />
+                {/* Transparent to black vertical brightness gradient */}
+                <div
+                  className="absolute inset-0 pointer-events-none"
+                  style={{
+                    background: 'linear-gradient(to top, #000000, rgba(0,0,0,0))',
+                  }}
+                />
+                {/* Picker Thumb */}
+                <div
+                  className="absolute w-4 h-4 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-white shadow-[0_0_0_1.5px_rgba(0,0,0,0.85)] pointer-events-none"
+                  style={{
+                    left: `${hsv.s}%`,
+                    top: `${100 - hsv.v}%`,
+                    backgroundColor: previewColor,
+                  }}
+                />
               </div>
-              <div className="grid grid-cols-6 sm:grid-cols-12 gap-1.5 p-2 bg-white border border-zinc-200 rounded-lg">
-                {STANDARD_COLOR_PALETTE.map((item) => {
-                  const isSelected = code.toUpperCase() === item.code.toUpperCase();
-                  return (
-                    <button
-                      key={item.code}
-                      type="button"
-                      onClick={() => handleSelectPaletteColor(item)}
-                      className={`group relative p-1 rounded-md border flex items-center justify-center transition-all cursor-pointer ${
-                        isSelected
-                          ? 'border-black ring-2 ring-black scale-105 shadow-xs'
-                          : 'border-zinc-200 hover:border-zinc-400 hover:scale-105'
-                      }`}
-                      title={`${item.name} (${item.code})`}
-                    >
-                      <span
-                        className="w-5 h-5 sm:w-6 sm:h-6 rounded border border-zinc-300 flex-shrink-0"
-                        style={{ backgroundColor: item.code }}
-                      />
-                    </button>
-                  );
-                })}
+
+              {/* Hue Spectrum Bar */}
+              <div className="flex items-center gap-3">
+                <span
+                  className="w-8 h-8 rounded-md border border-zinc-300 shadow-xs flex-shrink-0"
+                  style={{ backgroundColor: previewColor }}
+                  title={`Selected color: ${previewColor}`}
+                />
+                <div
+                  ref={hueRef}
+                  onPointerDown={(e) => {
+                    e.currentTarget.setPointerCapture(e.pointerId);
+                    isDraggingHueRef.current = true;
+                    updateHuePosition(e.clientX);
+                  }}
+                  onPointerMove={(e) => {
+                    if (isDraggingHueRef.current) {
+                      updateHuePosition(e.clientX);
+                    }
+                  }}
+                  onPointerUp={(e) => {
+                    isDraggingHueRef.current = false;
+                    if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+                      e.currentTarget.releasePointerCapture(e.pointerId);
+                    }
+                  }}
+                  onPointerCancel={() => {
+                    isDraggingHueRef.current = false;
+                  }}
+                  className="relative flex-1 h-5 rounded-md border border-zinc-300 cursor-pointer select-none touch-none"
+                  style={{
+                    background:
+                      'linear-gradient(to right, #ff0000 0%, #ffff00 17%, #00ff00 33%, #00ffff 50%, #0000ff 67%, #ff00ff 83%, #ff0000 100%)',
+                  }}
+                  aria-label="Hue spectrum slider"
+                >
+                  <div
+                    className="absolute top-1/2 -translate-x-1/2 -translate-y-1/2 w-3.5 h-6 rounded bg-white border-2 border-black shadow-sm pointer-events-none"
+                    style={{
+                      left: `${(hsv.h / 360) * 100}%`,
+                    }}
+                  />
+                </div>
               </div>
             </div>
 
-            {/* Color Name, Color Code & Create Button */}
+            {/* Color Name (Manual), Hex Code (Auto-selected) & Create Button */}
             <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-end pt-1">
-              {/* Name Input */}
+              {/* Manual Name Input */}
               <div className="sm:col-span-5">
                 <label className="block text-xs font-medium text-zinc-700 mb-1">
-                  Color Name <span className="text-red-600">*</span>
+                  Color Name (Manual) <span className="text-red-600">*</span>
                 </label>
                 <input
-                  ref={nameInputRef}
                   type="text"
                   required
                   value={name}
                   onChange={(e) => setName(e.target.value)}
-                  placeholder="e.g. Crimson Red"
+                  placeholder="Enter color name..."
                   className="ui-input text-black border border-zinc-300 focus:border-black text-sm"
                   disabled={loading}
                 />
               </div>
 
-              {/* Color Code Input with Picker */}
+              {/* Auto-selected Hex Code */}
               <div className="sm:col-span-4">
                 <label className="block text-xs font-medium text-zinc-700 mb-1">
-                  Color Code (Hex) <span className="text-red-600">*</span>
+                  Hex Code (Auto) <span className="text-red-600">*</span>
                 </label>
                 <div className="flex items-center gap-2">
-                  <input
-                    type="color"
-                    value={code.startsWith('#') && code.length === 7 ? code : '#000000'}
-                    onChange={(e) => setCode(e.target.value.toUpperCase())}
-                    className="w-10 h-10 p-0.5 rounded border border-zinc-300 cursor-pointer bg-white flex-shrink-0"
-                    title="Pick a color"
+                  <span
+                    className="w-10 h-10 rounded border border-zinc-300 flex-shrink-0"
+                    style={{ backgroundColor: previewColor }}
+                    aria-hidden="true"
                   />
                   <input
                     type="text"
                     required
                     value={code}
-                    onChange={(e) => setCode(e.target.value)}
+                    onChange={(e) => handleManualHexChange(e.target.value)}
                     placeholder="#RRGGBB"
                     className="ui-input font-mono text-sm text-black border border-zinc-300 focus:border-black uppercase flex-1"
                     disabled={loading}

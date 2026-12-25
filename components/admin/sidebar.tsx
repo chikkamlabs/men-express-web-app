@@ -16,6 +16,7 @@ import {
   UserCheck,
   Settings,
   Ticket,
+  Wallet,
   X,
 } from 'lucide-react';
 
@@ -42,6 +43,7 @@ const NAV_ITEMS: NavItem[] = [
   { name: 'Purchases', href: '/admin/purchases', icon: ShoppingCart },
   { name: 'Customers', href: '/admin/customers', icon: Users },
   { name: 'Staffs', href: '/admin/staff', icon: UserCheck },
+  { name: 'Expenses', href: '/admin/expenses', icon: Wallet },
 ];
 
 export default function AdminSidebar({ mobileOpen = false, onClose }: SidebarProps) {

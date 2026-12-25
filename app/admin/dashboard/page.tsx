@@ -3,7 +3,7 @@
 import React, { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { ShoppingBag, IndianRupee, RefreshCw, ArrowRight } from 'lucide-react';
+import { ShoppingBag, IndianRupee, RefreshCw, ArrowRight, Store, Receipt } from 'lucide-react';
 import { getCurrentSupabaseUser } from '@/lib/auth';
 import { supabase } from '@/lib/supabase';
 import AdminSidebar from '@/components/admin/sidebar';
@@ -23,6 +23,8 @@ export default function AdminDashboardPage() {
   const [stats, setStats] = useState<AdminDashboardStats>({
     todayOrdersCount: 0,
     totalOnlineSaleAmount: 0,
+    totalStoreSalesCount: 0,
+    totalStoreSalesAmount: 0,
   });
   const [statsLoading, setStatsLoading] = useState(true);
 
@@ -157,7 +159,7 @@ export default function AdminDashboardPage() {
               </div>
             </div>
 
-            {/* Metrics Grid: Today orders & Total online sale */}
+            {/* Metrics Grid: Today orders, Total online sale, Total Store Sales (count & cumulative amount) */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
               {/* Card 1: Today orders */}
               <div className="ui-card p-6 bg-white border border-zinc-200 rounded-lg shadow-xs flex flex-col justify-between hover:border-zinc-300 transition-colors">
@@ -222,6 +224,74 @@ export default function AdminDashboardPage() {
                     className="text-black font-medium hover:underline inline-flex items-center gap-1 cursor-pointer"
                   >
                     <span>Inspect sales</span>
+                    <ArrowRight className="w-3.5 h-3.5" />
+                  </Link>
+                </div>
+              </div>
+
+              {/* Card 3: Total Store Sales (Count) */}
+              <div className="ui-card p-6 bg-white border border-zinc-200 rounded-lg shadow-xs flex flex-col justify-between hover:border-zinc-300 transition-colors">
+                <div className="flex items-start justify-between">
+                  <div className="space-y-1">
+                    <span className="block text-xs uppercase tracking-wider text-zinc-500 font-semibold">
+                      Total Store Sales (Count)
+                    </span>
+                    <span className="text-3xl sm:text-4xl font-bold text-black font-mono">
+                      {statsLoading ? '—' : stats.totalStoreSalesCount}
+                    </span>
+                  </div>
+                  <div className="p-3 bg-zinc-100 border border-zinc-200 rounded-lg text-black">
+                    <Receipt className="w-6 h-6 text-black" />
+                  </div>
+                </div>
+
+                <div className="mt-6 pt-4 border-t border-zinc-100 flex items-center justify-between text-xs">
+                  <span className="text-zinc-500">
+                    Total completed store bills
+                  </span>
+                  <Link
+                    href="/admin/stores"
+                    className="text-black font-medium hover:underline inline-flex items-center gap-1 cursor-pointer"
+                  >
+                    <span>View stores</span>
+                    <ArrowRight className="w-3.5 h-3.5" />
+                  </Link>
+                </div>
+              </div>
+
+              {/* Card 4: Total Store Sales (Cumulative Amount) */}
+              <div className="ui-card p-6 bg-white border border-zinc-200 rounded-lg shadow-xs flex flex-col justify-between hover:border-zinc-300 transition-colors">
+                <div className="flex items-start justify-between">
+                  <div className="space-y-1">
+                    <span className="block text-xs uppercase tracking-wider text-zinc-500 font-semibold">
+                      Total Store Sales (Amount)
+                    </span>
+                    <span className="text-3xl sm:text-4xl font-bold text-black font-mono">
+                      {statsLoading
+                        ? '—'
+                        : `₹${Number(stats.totalStoreSalesAmount || 0).toLocaleString(
+                            'en-IN',
+                            {
+                              minimumFractionDigits: 2,
+                              maximumFractionDigits: 2,
+                            }
+                          )}`}
+                    </span>
+                  </div>
+                  <div className="p-3 bg-zinc-100 border border-zinc-200 rounded-lg text-black">
+                    <Store className="w-6 h-6 text-black" />
+                  </div>
+                </div>
+
+                <div className="mt-6 pt-4 border-t border-zinc-100 flex items-center justify-between text-xs">
+                  <span className="text-zinc-500">
+                    Cumulative sales across all stores
+                  </span>
+                  <Link
+                    href="/admin/stores"
+                    className="text-black font-medium hover:underline inline-flex items-center gap-1 cursor-pointer"
+                  >
+                    <span>Inspect stores</span>
                     <ArrowRight className="w-3.5 h-3.5" />
                   </Link>
                 </div>
