@@ -17,6 +17,7 @@ import {
   Lock,
   Check,
   Package,
+  UploadCloud,
 } from 'lucide-react';
 import { getCurrentSupabaseUser } from '@/lib/auth';
 import { supabase } from '@/lib/supabase';
@@ -39,6 +40,7 @@ import AddProductModal from '@/components/admin/addproduct';
 import AddProductVariantModal from '@/components/admin/addproductvariant';
 import AddDistributorModal from '@/components/admin/adddistributor';
 import AddTransactionsModal from '@/components/admin/addtransactions';
+import PurchaseReceiptModal from '@/components/admin/purchasereceipt';
 import { ProductColor, getProductColors } from '@/lib/productcolorsStore';
 
 export default function AdminAddPurchasePage() {
@@ -69,6 +71,10 @@ export default function AdminAddPurchasePage() {
   // Post-purchase Transaction Modal States
   const [isAddTransactionModalOpen, setIsAddTransactionModalOpen] = useState(false);
   const [transactionDistributor, setTransactionDistributor] = useState<Distributor | null>(null);
+
+  // Purchase Receipt Upload States
+  const [receiptUrl, setReceiptUrl] = useState<string | null>(null);
+  const [isReceiptModalOpen, setIsReceiptModalOpen] = useState(false);
 
   // Product & Variant Selection States
   const [products, setProducts] = useState<Product[]>([]);
@@ -480,6 +486,7 @@ export default function AdminAddPurchasePage() {
       purchase_id: purchaseId.trim(),
       distributor_id: selectedDistributor.id,
       invoice_number: invoiceNumber.trim() || null,
+      receipt: receiptUrl,
       total_amount: finalAmount,
       date: purchaseDate,
       items,
@@ -1121,6 +1128,30 @@ export default function AdminAddPurchasePage() {
                     </span>
                   </div>
 
+                  {/* Upload Receipt button beside Save Purchase */}
+                  <button
+                    type="button"
+                    onClick={() => setIsReceiptModalOpen(true)}
+                    disabled={isSubmitting}
+                    className={`ui-btn ui-btn-md px-4 py-2.5 font-medium text-xs flex items-center gap-2 cursor-pointer border rounded-md transition-colors ${
+                      receiptUrl
+                        ? 'bg-emerald-50 text-emerald-700 border-emerald-300 hover:bg-emerald-100'
+                        : 'ui-btn-outline text-black border-zinc-300 hover:bg-zinc-100 bg-white'
+                    }`}
+                  >
+                    {receiptUrl ? (
+                      <>
+                        <Check className="w-4 h-4 text-emerald-600" />
+                        <span>Uploaded (Change)</span>
+                      </>
+                    ) : (
+                      <>
+                        <UploadCloud className="w-4 h-4 text-black" />
+                        <span>Upload</span>
+                      </>
+                    )}
+                  </button>
+
                   {/* Save button */}
                   <button
                     type="submit"
@@ -1198,6 +1229,18 @@ export default function AdminAddPurchasePage() {
             setIsAddTransactionModalOpen(false);
             router.push('/admin/purchases');
           }}
+        />
+      )}
+
+      {/* Upload / Change Purchase Receipt Modal */}
+      {isReceiptModalOpen && (
+        <PurchaseReceiptModal
+          isOpen={isReceiptModalOpen}
+          onClose={() => setIsReceiptModalOpen(false)}
+          mode="upload"
+          purchaseId={purchaseId}
+          receiptUrl={receiptUrl}
+          onReceiptUploaded={(url) => setReceiptUrl(url)}
         />
       )}
     </div>

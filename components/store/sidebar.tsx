@@ -10,6 +10,7 @@ import {
   Package,
   ArrowLeftRight,
   User,
+  Wallet,
   X,
 } from 'lucide-react';
 
@@ -30,6 +31,7 @@ const NAV_ITEMS: NavItem[] = [
   { name: 'Store Products', href: '/store/products', icon: Shirt },
   { name: 'Distributions', href: '/store/distributions', icon: Package },
   { name: 'Store Transfers', href: '/store/transfers', icon: ArrowLeftRight },
+  { name: 'Expenses', href: '/store/expenses', icon: Wallet },
   { name: 'Profile', href: '/store/profile', icon: User },
 ];
 

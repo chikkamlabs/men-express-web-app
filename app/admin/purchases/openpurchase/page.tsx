@@ -15,12 +15,14 @@ import {
   Phone,
   Mail,
   Wallet,
+  Receipt,
 } from 'lucide-react';
 import { getCurrentSupabaseUser } from '@/lib/auth';
 import { supabase } from '@/lib/supabase';
 import AdminHeader from '@/components/admin/header';
 import AdminSidebar from '@/components/admin/sidebar';
 import { Purchase, getPurchaseDetails } from '@/lib/purchasesStore';
+import PurchaseReceiptModal from '@/components/admin/purchasereceipt';
 
 function OpenPurchaseContent() {
   const router = useRouter();
@@ -36,6 +38,7 @@ function OpenPurchaseContent() {
   const [error, setError] = useState<string | null>(
     purchaseParam ? null : 'No purchase ID provided in query.'
   );
+  const [isReceiptModalOpen, setIsReceiptModalOpen] = useState(false);
 
   // Authentication check
   useEffect(() => {
@@ -162,6 +165,14 @@ function OpenPurchaseContent() {
 
                 {purchase && (
                   <div className="flex items-center gap-3">
+                    <button
+                      type="button"
+                      onClick={() => setIsReceiptModalOpen(true)}
+                      className="ui-btn ui-btn-outline ui-btn-sm text-xs px-3.5 py-2 text-black border-zinc-300 hover:bg-zinc-100 rounded-md cursor-pointer inline-flex items-center gap-1.5 font-medium"
+                    >
+                      <Receipt className="w-4 h-4 text-black" />
+                      <span>Receipt</span>
+                    </button>
                     <div className="px-3.5 py-1.5 bg-zinc-50 border border-zinc-200 rounded-md text-right">
                       <span className="block text-[10px] text-zinc-500 uppercase tracking-wider font-semibold">
                         Total Amount
@@ -450,6 +461,16 @@ function OpenPurchaseContent() {
           </div>
         </main>
       </div>
+      {/* Purchase Receipt View Modal */}
+      {isReceiptModalOpen && purchase && (
+        <PurchaseReceiptModal
+          isOpen={isReceiptModalOpen}
+          onClose={() => setIsReceiptModalOpen(false)}
+          mode="view"
+          purchaseId={purchase.purchase_id}
+          receiptUrl={purchase.receipt}
+        />
+      )}
     </div>
   );
 }

@@ -3,10 +3,13 @@ import { supabase } from './supabase';
 export interface AdminDashboardStats {
   todayOrdersCount: number;
   totalOnlineSaleAmount: number;
+  totalStoreSalesCount: number;
+  totalStoreSalesAmount: number;
 }
 
 /**
- * Fetch Today's online orders count and Total online sale amount directly from Supabase
+ * Fetch Today's online orders count, Total online sale amount,
+ * Total Store Sales count, and Total Store Sales cumulative amount directly from Supabase.
  */
 export async function getAdminDashboardStats(): Promise<{
   data: AdminDashboardStats;
@@ -18,40 +21,42 @@ export async function getAdminDashboardStats(): Promise<{
     today.setHours(0, 0, 0, 0);
     const todayStartIso = today.toISOString();
 
-    // 2. Fetch today's orders count
-    const { count: todayCount, error: countError } = await supabase
-      .from('online_orders')
-      .select('*', { count: 'exact', head: true })
-      .gte('created_at', todayStartIso);
+    // 2. Fetch today's online orders count, all online orders payable_amount, and completed store bills in parallel
+    const [todayOrdersRes, onlineSalesRes, storeSalesRes] = await Promise.all([
+      supabase
+        .from('online_orders')
+        .select('*', { count: 'exact', head: true })
+        .gte('created_at', todayStartIso),
+      supabase.from('online_orders').select('payable_amount'),
+      supabase
+        .from('store_bills')
+        .select('final_amount', { count: 'exact' })
+        .eq('status', 'success'),
+    ]);
 
-    // 3. Fetch all online orders payable_amount to calculate total online sales
-    const { data: salesData, error: salesError } = await supabase
-      .from('online_orders')
-      .select('payable_amount');
-
-    if (countError || salesError) {
-      const errorMsg =
-        countError?.message || salesError?.message || 'Error fetching stats';
-      return {
-        data: {
-          todayOrdersCount: todayCount ?? 0,
-          totalOnlineSaleAmount: 0,
-        },
-        error: new Error(errorMsg),
-      };
-    }
-
-    const totalSales = (salesData || []).reduce(
+    const totalOnlineSaleAmount = (onlineSalesRes.data || []).reduce(
       (sum, row) => sum + (Number(row.payable_amount) || 0),
       0
     );
 
+    const storeRows = storeSalesRes.data || [];
+    const totalStoreSalesCount = storeSalesRes.count ?? storeRows.length;
+    const totalStoreSalesAmount = storeRows.reduce(
+      (sum, row) => sum + (Number(row.final_amount) || 0),
+      0
+    );
+
+    const firstError =
+      todayOrdersRes.error || onlineSalesRes.error || storeSalesRes.error;
+
     return {
       data: {
-        todayOrdersCount: todayCount ?? 0,
-        totalOnlineSaleAmount: totalSales,
+        todayOrdersCount: todayOrdersRes.count ?? 0,
+        totalOnlineSaleAmount,
+        totalStoreSalesCount,
+        totalStoreSalesAmount,
       },
-      error: null,
+      error: firstError ? new Error(firstError.message) : null,
     };
   } catch (err: unknown) {
     const errorMsg =
@@ -60,6 +65,8 @@ export async function getAdminDashboardStats(): Promise<{
       data: {
         todayOrdersCount: 0,
         totalOnlineSaleAmount: 0,
+        totalStoreSalesCount: 0,
+        totalStoreSalesAmount: 0,
       },
       error: new Error(errorMsg),
     };

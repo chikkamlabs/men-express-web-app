@@ -24,6 +24,7 @@ export interface Purchase {
   distributor_id: string;
   total_amount: number;
   invoice_number: string | null;
+  receipt?: string | null;
   date: string;
   created_at: string;
   updated_at?: string;
@@ -55,6 +56,7 @@ export interface CreatePurchaseInput {
   purchase_id: string;
   distributor_id: string;
   invoice_number?: string | null;
+  receipt?: string | null;
   total_amount: number;
   date: string;
   items: CreatePurchaseItemInput[];
@@ -189,6 +191,7 @@ export async function getPurchases(filters?: PurchaseFilters): Promise<{
         distributor_id: row.distributor_id,
         total_amount: Number(row.total_amount || 0),
         invoice_number: row.invoice_number || null,
+        receipt: row.receipt || null,
         date: row.date,
         created_at: row.created_at,
         updated_at: row.updated_at,
@@ -381,6 +384,7 @@ export async function getPurchaseDetails(purchaseIdOrNumber: string): Promise<{
       distributor_id: row.distributor_id,
       total_amount: Number(row.total_amount || 0),
       invoice_number: row.invoice_number || null,
+      receipt: row.receipt || null,
       date: row.date,
       created_at: row.created_at,
       updated_at: row.updated_at,
@@ -412,6 +416,7 @@ export async function createPurchase(input: CreatePurchaseInput): Promise<{
     purchase_id: input.purchase_id.trim(),
     distributor_id: input.distributor_id,
     invoice_number: input.invoice_number?.trim() || null,
+    receipt: input.receipt?.trim() || null,
     total_amount: Number(input.total_amount || 0),
     date: input.date || new Date().toISOString().split('T')[0],
   };
@@ -461,6 +466,7 @@ export async function createPurchase(input: CreatePurchaseInput): Promise<{
         distributor_id: purchasePayload.distributor_id,
         total_amount: purchasePayload.total_amount,
         invoice_number: purchasePayload.invoice_number,
+        receipt: purchasePayload.receipt,
         date: purchasePayload.date,
         created_at: new Date().toISOString(),
         updated_at: new Date().toISOString(),
@@ -569,6 +575,7 @@ export async function createPurchase(input: CreatePurchaseInput): Promise<{
       distributor_id: purchaseRow.distributor_id,
       total_amount: Number(purchaseRow.total_amount || 0),
       invoice_number: purchaseRow.invoice_number || null,
+      receipt: purchaseRow.receipt || null,
       date: purchaseRow.date,
       created_at: purchaseRow.created_at,
       updated_at: purchaseRow.updated_at,
@@ -589,4 +596,79 @@ export async function createPurchase(input: CreatePurchaseInput): Promise<{
     const errorMsg = err instanceof Error ? err.message : 'Failed to create purchase';
     return { data: null, error: new Error(errorMsg) };
   }
+}
+
+/**
+ * Upload purchase receipt image to Supabase storage bucket 'purchase_records'
+ * and return its URL.
+ */
+export async function uploadPurchaseReceiptImage(
+  file: File,
+  purchaseId?: string
+): Promise<{ publicUrl: string | null; storagePath: string | null; error: Error | null }> {
+  try {
+    const fileExt = file.name.split('.').pop() || 'jpg';
+    const cleanFileName = `receipt_${purchaseId || 'purch'}_${Date.now()}_${Math.random()
+      .toString(36)
+      .substring(2, 7)}.${fileExt}`;
+    const storagePath = `${cleanFileName}`;
+
+    const { error: uploadError } = await supabase.storage
+      .from('purchase_records')
+      .upload(storagePath, file, {
+        cacheControl: '3600',
+        upsert: true,
+      });
+
+    if (uploadError) {
+      console.warn('Upload to purchase_records failed:', uploadError.message);
+      return { publicUrl: null, storagePath: null, error: new Error(uploadError.message) };
+    }
+
+    const { data: urlData } = supabase.storage
+      .from('purchase_records')
+      .getPublicUrl(storagePath);
+
+    return {
+      publicUrl: urlData?.publicUrl || storagePath,
+      storagePath,
+      error: null,
+    };
+  } catch (err: unknown) {
+    const errorMsg = err instanceof Error ? err.message : 'Upload failed';
+    return { publicUrl: null, storagePath: null, error: new Error(errorMsg) };
+  }
+}
+
+/**
+ * Resolve a displayable URL (signed URL if bucket is private) for a purchase_records file URL/path.
+ */
+export async function resolvePurchaseReceiptUrl(urlOrPath: string): Promise<string> {
+  if (!urlOrPath) return '';
+  if (urlOrPath.startsWith('blob:') || urlOrPath.startsWith('data:')) {
+    return urlOrPath;
+  }
+
+  try {
+    let storagePath = urlOrPath;
+    const marker = '/purchase_records/';
+    const idx = urlOrPath.indexOf(marker);
+    if (idx !== -1) {
+      storagePath = decodeURIComponent(urlOrPath.slice(idx + marker.length).split('?')[0]);
+    } else if (urlOrPath.startsWith('http://') || urlOrPath.startsWith('https://')) {
+      return urlOrPath;
+    }
+
+    const { data, error } = await supabase.storage
+      .from('purchase_records')
+      .createSignedUrl(storagePath, 3600);
+
+    if (!error && data?.signedUrl) {
+      return data.signedUrl;
+    }
+  } catch {
+    // Fallback to original URL
+  }
+
+  return urlOrPath;
 }

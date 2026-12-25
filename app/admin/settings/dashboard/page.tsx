@@ -178,37 +178,14 @@ export default function AdminSettingsDashboardPage() {
                 </button>
               </div>
 
-              {/* Quick preview of colors */}
-              <div className="pt-3 border-t border-zinc-100 flex flex-wrap items-center gap-2">
-                <span className="text-xs text-zinc-500 font-medium mr-2">
-                  Total Colors ({colors.length}):
+              {/* Summary without individual colors */}
+              <div className="pt-3 border-t border-zinc-100 flex items-center justify-between text-xs text-zinc-500">
+                <span className="font-medium">
+                  Total Colors: <strong className="text-black font-mono">{colors.length}</strong>
                 </span>
-                {colors.length === 0 ? (
-                  <span className="text-xs text-zinc-400">
-                    No colors in database yet. Click &quot;Open Colors&quot; to create.
-                  </span>
-                ) : (
-                  <>
-                    {colors.slice(0, 10).map((color) => (
-                      <div
-                        key={color.id}
-                        className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-zinc-50 border border-zinc-200 rounded-md text-xs font-medium text-black"
-                      >
-                        <span
-                          className="w-3.5 h-3.5 rounded-full border border-zinc-300"
-                          style={{ backgroundColor: color.code }}
-                          aria-hidden="true"
-                        />
-                        <span>{color.name}</span>
-                      </div>
-                    ))}
-                    {colors.length > 10 && (
-                      <span className="text-xs text-zinc-400 font-mono">
-                        +{colors.length - 10} more
-                      </span>
-                    )}
-                  </>
-                )}
+                <span>
+                  Click &quot;Open Colors&quot; to use the color board picker and manage colors
+                </span>
               </div>
             </div>
 
