@@ -42,8 +42,15 @@ export default function AdminExpensesDashboardPage() {
   };
 
   // Filters (default today)
-  const [fromDate, setFromDate] = useState<string>(() => getTodayStr());
-  const [toDate, setToDate] = useState<string>(() => getTodayStr());
+  // Filters (default today)
+const [fromDate, setFromDate] = useState<string>('');
+const [toDate, setToDate] = useState<string>('');
+
+useEffect(() => {
+  const today = getTodayStr();
+  setFromDate(today);
+  setToDate(today);
+}, []);
 
   // Expenses State
   const [expenses, setExpenses] = useState<AdminExpenseItem[]>([]);
